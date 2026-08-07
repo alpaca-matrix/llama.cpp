@@ -3614,7 +3614,11 @@ static void llama_model_quantize_impl(const std::string & fname_inp, const std::
                 metadata[i].name.c_str(), ggml_type_name(metadata[i].target_type)));
         }
 
-        metadata[i].requires_imatrix = tensor_requires_imatrix(tensor->name, metadata[i].target_type, ftype);
+        // a tensor already stored in its target type is copied verbatim, so it needs no imatrix.
+        // this is what makes a partial requantize possible: pin most tensors to their current type
+        // with --tensor-type-file and retarget only the few that should change.
+        metadata[i].requires_imatrix = metadata[i].target_type != tensor->type &&
+            tensor_requires_imatrix(tensor->name, metadata[i].target_type, ftype);
 
         if (params->imatrix) { metadata[i].remapped_imatrix_name = remap_imatrix(tensor->name, mapped); }
         else if (metadata[i].allows_quantization && metadata[i].requires_imatrix) {
