@@ -45,8 +45,8 @@ Ranked by measured effect:
 | KV cache `q8_0` | +5-7% generation, half the KV memory |
 | `ttm.pages_limit` raise | unlocks models >39 GiB |
 | `parallel = 3` + `kv-unified` + `cache-ram` | keeps agent prefix cached across interleaved requests; third slot added 2026-08-11 for a second independent client |
-| `spec-draft-p-min = 0.3` on `fast` | +2% generation; acceptance 0.82 -> 0.85-0.87 (see fast-opt-plan notes below) |
-| `spec-draft-type-k/v = q8_0` on `fast` | 0% speed, halves the MTP draft KV; kept for the memory |
+| `spec-draft-p-min = 0.3` on the old `fast` (Ornith 1.0) | +2% generation; acceptance 0.82 -> 0.85-0.87 (see fast-opt-plan notes below). Retired with Ornith 1.0 on 2026-11-06; `balanced` now runs `p-min = 0`, which the 2026-09-08 sweep found inside the noise floor |
+| `spec-draft-type-k/v = q8_0` on `balanced` | 0% speed, halves the MTP draft KV; kept for the memory |
 | Tiled-transpose CONCAT (upstream PR 30591, ported 2026-10-21) | +12-16% prompt processing on the Qwen3.x GDN hybrids at 4k-16k; generation flat |
 
 Note the second and third interact: the optimal ubatch changed when Mesa was
@@ -1152,15 +1152,27 @@ been exercised past 131072 in the eval scripts yet - depth-sensitive settings
 revisiting if this box starts serving conversations that actually reach into
 the new range.
 
-**Lineup cut to three on 2026-08-14.** `coder` and `assist` were removed and
-their weights deleted, gpt-oss-120b lost `deep` to Laguna, and every eval slot
-was retired. What survives:
+**Current lineup (2026-11-25, from `deploy/radeon-780m/router.ini`): two aliases.**
 
 | Slot | Model | Why |
 |---|---|---|
-| **`balanced`** | Thinking-Distill Q6_K + mmproj, 27.2 GiB | **THE DEFAULT**, the only load-on-startup alias. 10/10 with zero truncations on `reason-eval-hard` in 207 s, against `fast`'s 8/10 with two truncations in 987 s. Vision, and answers the two-image compare item 3/3 in 188 deterministic tokens where `fast` truncates it |
-| `fast` | Ornith-1.0-35B MTP-APEX + mmproj, 21.9 GiB | kept for raw speed: 33.96 tg / 347.8 pp against `balanced`'s 30.66 / 296.4. Weakest hard reasoner of the three |
-| `deep` | Laguna-S-2.1 attn-IQ4_XS v3, 44.22 GiB | long-horizon autonomous coding. Text-only, no speculation (DFlash measures +0.9% for 2.2 GiB), lower quant tier than the others - weigh results accordingly |
+| **`balanced`** | q38d (empero-ai Qwen3.8-35B-A3B-Distill) Q5_K gate/up requant + `EVAL-q38d-mmproj-F16.gguf`, MTP draft at n-max 2, q8_0 draft KV | **THE DEFAULT**, the only load-on-startup alias, and the only one with vision. Swapped in 2026-11-08 by a router-level A/B against the Ornith 1.5 Q5_K gate/up requant: `reason-eval-hard` 10/10 x4 with zero truncations (Ornith 6-7/10), `code-eval-claude` 35 turns against 64, vision 4/4, MTP acceptance 0.871 / 0.822 against 0.843 / 0.810, tg +2%. The Ornith requant stays on disk as rollback. No soak under real agentic traffic yet |
+| `fast` | Flint APEX Mini+ (`EVAL-flint-APEX-MiniPlus.gguf`), no mmproj, no speculation | raw speed, **text-only**. Flint ships no MTP head and this fork has no DFlash2 port for its drafter, so it runs unspeculated. Still generates faster than the MTP-speculated `balanced`. Replaced Ornith 1.0 APEX on 2026-11-06 |
+
+`deep`, `coder`, `assist`, and every eval slot are no longer in the router.
+Their stanzas are in git history. Earlier `fast` and `balanced` text in this
+file describes Ornith 1.0 and Thinking-Distill, not the aliases above.
+
+**History: lineup cut to three on 2026-08-14 (superseded 2026-11-06).**
+`coder` and `assist` were removed and their weights deleted, gpt-oss-120b lost
+`deep` to Laguna, and every eval slot was retired. The table below is that
+three-alias lineup, kept as the record it was measured against:
+
+| Slot | Model | Why |
+|---|---|---|
+| `balanced` (then) | Thinking-Distill Q6_K + mmproj, 27.2 GiB | the default at the time. 10/10 with zero truncations on `reason-eval-hard` in 207 s, against `fast`'s 8/10 with two truncations in 987 s. Vision, and answers the two-image compare item 3/3 in 188 deterministic tokens where `fast` truncates it |
+| `fast` (then) | Ornith-1.0-35B MTP-APEX + mmproj, 21.9 GiB | kept for raw speed: 33.96 tg / 347.8 pp against `balanced`'s 30.66 / 296.4. Weakest hard reasoner of the three |
+| `deep` (then) | Laguna-S-2.1 attn-IQ4_XS v3, 44.22 GiB | long-horizon autonomous coding. Text-only, no speculation (DFlash measures +0.9% for 2.2 GiB), lower quant tier than the others - weigh results accordingly |
 
 Deleted with the cut, and worth knowing what was given up: **`coder`** measured
 best of anything on this box on 2026-08-14 once its published mmproj was loaded
@@ -1219,17 +1231,18 @@ draft length. This is the opposite of dense models - keep MoE drafts short.
 
 ubatch 2048 is optimal for `coder` too (1024 and 4096 both measure ~180 t/s pp
 vs 213 at 2048). `cache-ram` is a cap, not an allocation, and GTT weights do
-not count against the container cgroup, so `fast`/`coder` carry a higher cap
-(24576) than `deep`, whose 59 GiB GTT leaves less physical host RAM.
+not count against the container cgroup. Both current aliases carry `cache-ram`
+12288 (since 450bd6190, down from 24576, which was sized for the 59 GiB `deep`
+GTT that no longer exists).
 
-Both expose a thinking toggle, so one endpoint covers quick edits and deep
-analysis:
+`balanced` exposes a thinking toggle, so one endpoint covers quick edits and
+deep analysis (the same toggle on `fast` is unverified against Flint's template):
 
 ```jsonc
-// fast, no thinking
-{"model": "fast", "chat_template_kwargs": {"enable_thinking": false}}
-// deep, full reasoning
-{"model": "deep", "chat_template_kwargs": {"reasoning_effort": "high"}}
+// balanced, no thinking
+{"model": "balanced", "chat_template_kwargs": {"enable_thinking": false}}
+// balanced, full reasoning
+{"model": "balanced", "chat_template_kwargs": {"reasoning_effort": "high"}}
 ```
 
 Give thinking requests a generous `max_tokens`. Reasoning is emitted before the
@@ -1240,16 +1253,17 @@ missing tool support. `check-vision-tools.sh` budgets 1200 for that reason.
 
 ### Picking a slot
 
-Point Hermes Agent at `fast`: it takes images, which Hermes needs for its
-screenshot tooling, and it reasons and calls tools in the same model. `assist`
-remains the alternative when prompt processing dominates - it prefills 24%
-faster, which tells on the very long contexts an agent accumulates, but it has
-no reasoning channel of its own. Verify any new model with:
+Point Hermes Agent at `balanced`: it takes images, which Hermes needs for its
+screenshot tooling, and it reasons and calls tools in the same model. `fast`
+has no mmproj as of 2026-11-06, so it cannot see screenshots; use it only for
+text-only work where raw speed matters. (The old advice to pick `fast` for
+vision, and `assist` for prefill, predates the current lineup.) Verify any
+model with:
 
 ```sh
-./check-vision-tools.sh assist    # tool calling + image input, smoke test
-./check-vision-agentic.sh assist  # vision at agent depth - read/locate/compare/act
-./probe-server.sh assist 6        # real serving throughput
+./check-vision-tools.sh balanced    # tool calling + image input, smoke test
+./check-vision-agentic.sh balanced  # vision at agent depth - read/locate/compare/act
+./probe-server.sh balanced 6        # real serving throughput
 ```
 
 `check-vision-tools.sh` proves the mmproj is wired and nothing more. Run
@@ -1268,7 +1282,10 @@ and enforces read-before-edit and the `cat -n` line-number convention, neither
 of which any other tier tests. The opencode tier is kept but superseded, since
 its numbers are quoted throughout `candidates.md`.
 
-Measured on this hardware, generation with a 2.4k-token prompt:
+Measured on this hardware, generation with a 2.4k-token prompt. These rows
+are the 2026-08-14 lineup: `balanced` was Thinking-Distill and `fast` was
+Ornith 1.0 APEX. Neither is served now, so do not read these figures as the
+current aliases' numbers.
 
 | alias | pp | tg | vision | tools | reasoning |
 |---|---|---|---|---|---|
@@ -1325,11 +1342,11 @@ than the tied scores - session latency is turns x per-turn time. Text-only, so
 it cannot replace an alias that needs vision. Same handling as above: not
 load-on-startup, selectable with `"model": "kat-eval"`.
 
-`fast` is the default choice for almost everything: it beats `coder` on every
-published SWE-bench variant while generating 38% faster in half the footprint,
-and it ties `deep` 8/8 on `reason-eval.sh`. `assist` is kept only for its
-prefill lead, which matters on the very large contexts an agent client builds
-up.
+(Historical, 2026-08-14 lineup.) `fast` was then the default choice for almost
+everything: it beat `coder` on every published SWE-bench variant while
+generating 38% faster in half the footprint, and it tied `deep` 8/8 on
+`reason-eval.sh`. `assist` was kept only for its prefill lead. Neither
+statement applies to the current lineup.
 
 That 8/8 tie is an artifact of the eval, not a real equivalence - see the next
 section, which was written to break it and does.

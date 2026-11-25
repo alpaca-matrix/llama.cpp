@@ -17,6 +17,22 @@ exact layout, but costs 40-55% of served throughput and carries a directly
 relevant family precedent for reasoning verbosity. It is worth a cheap header
 check before a 57.7 GiB download, not worth downloading blind.
 
+## Current state (2026-11-25)
+
+The router (`router.ini`) serves two aliases, and nothing else:
+
+- **`balanced`** (default, load-on-startup, vision, MTP n-max 2): the q38d
+  (empero-ai Qwen3.8-35B-A3B-Distill) Q5_K gate/up requant, swapped in on
+  2026-11-08. Before it: the Ornith 1.5 Q5_K gate/up requant (2026-11-07), and
+  before that `ornith15-q6-eval` at Q6_K, made the default on 2026-10-20.
+- **`fast`** (text-only, no speculation): Flint APEX Mini+ (`EVAL-flint-APEX-MiniPlus.gguf`),
+  swapped in on 2026-11-06 in place of Ornith 1.0 APEX.
+
+Sections below are the record as written on their dates. Several still say
+"deployed", "held", "promoted" or "eval slot only" about aliases that have since
+changed. Where a section is out of date, a dated status note sits at its head or
+foot. The registry table under "Measured on this box" is current.
+
 ## Read the throughput estimate with a correction factor
 
 ```
@@ -416,11 +432,15 @@ row is linked in the "Detail" column.
 
 | Model / repo | Tested for | Date | Verdict | Why | Disk |
 |---|---|---|---|---|---|
-| `SC117/Ornith-1.0-35B-MTP-APEX-GGUF` | `fast` | 2026-07-31 | **deployed** | all-rounder: SWE-bench Verified 75.6, native MTP head, vision+tools+reasoning 8/8 | on disk (`ornith35-mtp-q.gguf` + mmproj) |
+| `SC117/Ornith-1.0-35B-MTP-APEX-GGUF` | `fast` | 2026-07-31 | **replaced 2026-11-06** by Flint APEX Mini+ | was the all-rounder: SWE-bench Verified 75.6, native MTP head, vision+tools+reasoning 8/8 | on disk (`ornith35-mtp-q.gguf` + mmproj) |
+| `ornith-ai/Ornith-1.5-35B-A3B-GGUF` (first-party, Q6_K) | `balanced` | 2026-09-08 | **served as `balanced` 2026-10-20 to 2026-11-07, now rollback** | evaluated 2026-09-08 and rejected for both slots, then made the load-on-startup default by user decision on 2026-10-20; its Q5_K gate/up requant served `balanced` 2026-11-07 to 2026-11-08 | Q5_K requant `EVAL-ornith15-q5gu.gguf` + `ORNITH-1.5-35B-official-mmproj-BF16.gguf`; rollback target |
+| `empero-ai` Qwen3.8-35B-A3B-Distill, Q5_K gate/up requant (`EVAL-q38d-q5gu.gguf`) | `balanced` | 2026-09-27 (swept), 2026-11-08 (promoted) | **deployed as `balanced`** | router-level A/B vs the Ornith 1.5 requant: reason-eval-hard 10/10 x4, 0 truncations; code-eval-claude 35 turns vs 64; vision 4/4; MTP acceptance 0.871 / 0.822. Soak under real agentic traffic still owed | `EVAL-q38d-q5gu.gguf` + `EVAL-q38d-mmproj-F16.gguf` |
+| `RecursiveSI/Flint` APEX Mini+ (IsValorum `Flint-APEX-I-MiniPlus-V2.1`, 14.77 GiB) | `fast` | 2026-10-28 (Flint), 2026-11-06 (quant search, promoted) | **deployed as `fast`** | +53% tg and +16% pp4096 against the Q6_K_XL, half the memory; reason-hard 9/10 with 1 truncation, code-eval-hard 6/6, code-eval-claude 33 turns. No MTP head, no mmproj, so text-only | `EVAL-flint-APEX-MiniPlus.gguf` |
+| `unsloth/Flint` UD-Q6_K_XL (33.8 GiB) | `flint-eval` | 2026-10-28 | **retired as an alias** | the `flint-eval` slot at Q6_K_XL, then the reference for the Mini+ quant search; reason-hard 8/10, 2 truncations | files as named in the Flint section below |
 | Ornith-Agents-A1-3.6-35B-A3B (DARE-TIES merge) | `fast` | 2026-08-01 | **rejected** | wins every throughput axis (+13% tg) but reason-eval 6/8, exhausts token budget without concluding on 2/8 | deleted 2026-08-03, see below |
 | MiniMax-M2.1 IQ1_S | `coder`/`deep` | 2026-08-01 | **rejected** | fits the pool but tg collapses 65% by d32768 (62/62 full-attention layers) and reasoning does not converge at 1.64 bpw | deleted 2026-08-03, see below |
-| `unsloth/Qwen3-VL-30B-A3B-Instruct-GGUF` (UD-Q4_K_XL) | `assist` | 2026-07-31 | **deployed** | only vision-capable alias besides `fast`; 394 t/s prefill lead | on disk + mmproj |
-| `gpt-oss-120b` MXFP4 (publisher unverified) | `deep` | 2026-07-31 | **deployed** | 10/10 on `reason-eval-hard.sh` in 208s vs `fast`'s 8/10 in 999s; native `reasoning_effort` | on disk |
+| `unsloth/Qwen3-VL-30B-A3B-Instruct-GGUF` (UD-Q4_K_XL) | `assist` | 2026-07-31 | **retired 2026-08-14** (three-alias cut) | only vision-capable alias besides `fast`; 394 t/s prefill lead | on disk + mmproj |
+| `gpt-oss-120b` MXFP4 (publisher unverified) | `deep` | 2026-07-31 | **retired 2026-08-14** (lost `deep` to Laguna; no longer in the router) | 10/10 on `reason-eval-hard.sh` in 208s vs `fast`'s 8/10 in 999s; native `reasoning_effort` | on disk |
 | `unsloth/Qwen3-Coder-Next-GGUF` (UD-Q4_K_XL) + DFlash drafter | `coder` | 2026-07-31 | **retired 2026-08-03** | beaten on every axis by nerkyor DSV4Pro (pp 229 vs 326, tg 18.6 vs 26.4 base); also started repeatably hitting DeviceLost on load | deleted 2026-08-03 |
 | Qwen3.6-35B-A3B vanilla (official quant) | `fast`/`deep` | downloaded 2026-07-31, desk-rejected | **rejected** | same hybrid-GDN shape as `coder` (10/40 full-attention) — no reason to expect better prefill than the fine-tunes already covering this base | deleted 2026-08-03 |
 | `nerkyor/Qwen3.6-35B-A3B-DSV4Pro-SFT-GPT56Sol-RL-Agent-GGUF` (Q4, 19.06 GiB) | `coder` -> `coder-eval` | 2026-08-03 | **held `coder` until 2026-08-14, now an eval slot** | beats Coder-Next on every axis, ties `fast` on saturating evals, and once its mmproj was loaded it was the best model measured here that day; lost the alias to the three-alias cut on throughput, not merit | deleted 2026-08-14, re-downloaded the same day as `EVAL-coder-Q4.gguf` + `EVAL-coder-mmproj-Q8_0.gguf` |
@@ -1065,7 +1085,7 @@ does the candidate below become relevant.
 
 | # | model | arch | total/active | quant+size+bpw | experts | full-attn layers | MTP/drafter | throughput | verdict |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | `fast` (already deployed) | `qwen35moe` family | 35B/3B | Ornith-1.0-35B MTP-APEX, 21.9 GiB | 256 (top-8) | 10 of 40 (GDN, interval 4) + MTP head — **corrected 2026-08-11, was "41 of 41"** | in-model MTP, wired | pp 343.8 -> 111.3, tg 25.3 -> 17.9 (**measured**) | **re-route here first — no download** |
+| 1 | `fast` (Ornith 1.0 - **replaced 2026-11-06** by Flint APEX Mini+; row kept as the record) | `qwen35moe` family | 35B/3B | Ornith-1.0-35B MTP-APEX, 21.9 GiB | 256 (top-8) | 10 of 40 (GDN, interval 4) + MTP head — **corrected 2026-08-11, was "41 of 41"** | in-model MTP, wired | pp 343.8 -> 111.3, tg 25.3 -> 17.9 (**measured**) | **re-route here first — no download** |
 | 2 | Qwen3-Coder-30B-A3B-Instruct | `qwen3moe` | 30.5B/3.3B | UD-Q4_K_XL, 16.45 GiB, 4.63 bpw | 128 (top-8) | 48 of 48 | DFlash exists, **no GGUF** | est. pp d0 350-425; tg d0 21-27, d65536 11-18 | narrow test only, if a dedicated slot is still wanted |
 | — | Qwen3.6-35B-A3B (vanilla) | `qwen35moe` | 35B/3B | — | 256 (top-8) | 10 of 40 (GDN, interval 4) | — | n/a | reject — same hybrid shape as `coder`, no reason to expect better prefill |
 | — | GLM-4.5-Air | `glm4moe` | 106B/12B | — | — | — | — | ceiling ~12 t/s | reject — 12B active fails the ceiling check on the exact axis being fixed |
@@ -4895,6 +4915,14 @@ Evaluated as a replacement for `fast` or `balanced`. Steps 0 through 7 all run
 in one session. Verdict: **reject for both slots**, decisively for `balanced`
 and on throughput for `fast`.
 
+> **Status 2026-11-25: this verdict was overridden and is no longer the
+> lineup.** The user made `ornith15-q6-eval` (this file's Q6_K tier) the
+> load-on-startup `balanced` on 2026-10-20, against the verdict below. Its
+> Q5_K gate/up requant served `balanced` from 2026-11-07, and the q38d distill
+> replaced it on 2026-11-08 (see the q38d section). The Q6_K-vs-Thinking-Distill
+> measurements below are still accurate; the rejection is not the current
+> decision. Rollback target for the q38d swap is the Ornith 1.5 requant.
+
 ## What was tested
 
 | alias | file | tier |
@@ -5021,6 +5049,15 @@ Candidate for `balanced` and `fast`. An off-policy distill of Qwen3.8 teachers
 (2.4T-A95B and Flash-Next) into the Qwen3.6-35B-A3B base - the same base
 `balanced` is a community distill of. Released 2026-09-16. Alias `q38d-eval`.
 **Steps 0-3 only.** No eval tier, no perplexity, no step 4 yet.
+
+> **Status 2026-11-25: promoted to `balanced`, 2026-11-08.** The Q5_K gate/up
+> requant of this model is the load-on-startup `balanced` alias (router.ini,
+> commit `79d1cc1e4`), with `EVAL-q38d-mmproj-F16.gguf` for vision. It was
+> chosen by a router-level A/B against the Ornith 1.5 requant: reason-eval-hard
+> 10/10 x4 with zero truncations, code-eval-claude 35 turns against 64, vision
+> 4/4. The "soak" owed below is still open: no run under real agentic traffic
+> is recorded here. The `fast` half of this candidate was not taken; `fast` is
+> Flint (see below).
 
 ## Step 0, from a 50 MB header prefix
 
@@ -5199,7 +5236,8 @@ the right one, so check the scorer's `anti` pattern before leaning on that gap.
 Perplexity (different tokenizer, no paired comparison exists), the coding tiers,
 vision (no mmproj), step 6 depth, the soak, and any spec-decoding (none to try).
 Verdict: promising on reasoning, slower per answer than the incumbent; not
-promoted, eval slot only.
+promoted, eval slot only. **(Superseded 2026-11-06: see the quant search below.
+Flint now serves `fast`, in its APEX Mini+ quant.)**
 
 ### Flint, coding tiers and perplexity (2026-10-28, same session as above)
 
@@ -5288,4 +5326,10 @@ reasoning pass to size the noise.
 Verdict: the finding is that Flint's speed was being left on the table by a
 high-precision non-expert tensor mix. APEX Mini+ is the fastest (+53% tg, +16%
 pp4096, half the memory) and passed everything; trimB keeps Q6 experts for +27%.
-Neither is promoted. Files: /root/models/EVAL-flint-{trimA,trimB,APEX-MiniPlus}.gguf.
+Files: /root/models/EVAL-flint-{trimA,trimB,APEX-MiniPlus}.gguf.
+
+**Status 2026-11-25: APEX Mini+ was promoted to `fast` on 2026-11-06** (router.ini
+comment; commit `dc409eb24`), replacing Ornith 1.0 APEX. It is served with no
+mmproj, so it is text-only, and with no speculation, since Flint has no MTP head.
+This file does not record the soak that the Flint section above calls owed
+before promotion; treat that as still open. trimA and trimB were not promoted.
