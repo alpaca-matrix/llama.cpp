@@ -5333,3 +5333,147 @@ comment; commit `dc409eb24`), replacing Ornith 1.0 APEX. It is served with no
 mmproj, so it is text-only, and with no speculation, since Flint has no MTP head.
 This file does not record the soak that the Flint section above calls owed
 before promotion; treat that as still open. trimA and trimB were not promoted.
+
+# Qwen4-35B-A3B (unsloth GGUF) - vetted on paper 2026-12-07, not fetched
+
+Step 0 of `EVAL-PLAYBOOK.md` only: GGUF headers range-fetched (50 MB each) for
+`UD-Q6_K` and `UD-Q4_K_XL` shard 1, upstream issues read. No weights downloaded,
+nothing run on the box. Verdict: **not a replacement for `balanced` or `fast`
+on current evidence; do not download yet.**
+
+## What it is
+
+`qwen4exp`, 41 blocks (40 + 1 in-file `nextn` MTP layer), 256 experts top-8 + 1
+shared, expert ffn 512, GDN hybrid (`full_attention_interval 4`, 11 attention
+blocks incl. the MTP one) with Qwen Sparse Attention (indexer top_k 2048),
+4-stream hyper-connections (`hc_*` tensors), and a 20B n-gram PLE table that
+lives in shard 2 (11.5-21.8 GB) and is a gather, not a per-token read. Vision
+via `mmproj-F16.gguf`. Apache-2.0, tokenizer pre `qwen4` (new, so cross-model
+perplexity against the Qwen3.x incumbents will not line up). Benchmarks on the
+model card are "being finalized".
+
+## Blockers, in severity order
+
+1. **The fork has no `qwen4exp` arch** (`src/llama-arch.h` has none). Upstream
+   does (MTP merged ~2026-10-01). Loading it here means rebasing or porting the
+   fork, a large invasive change that needs the user's go-ahead first.
+2. **Slower than the incumbent on paper.** Non-expert tensors are almost all
+   Q8_0 and the hc tensors add traffic. `bytes-per-token.py`, 60.5 GB/s:
+   UD-Q6_K 3.437 GB/token, 17.6 t/s ceiling, 15.0-18.5 realised unspeculated,
+   roughly 20-24 with MTP. UD-Q4_K_XL 3.163 GB/token, 19.1 ceiling (16.3-20.1,
+   before the IQ-family discount). `balanced` measures ~33 with MTP, so about
+   30-40% slower before any Vulkan penalty.
+3. **Vulkan support is rough upstream.** Open as of 2026-12-06: qwen4exp
+   HC_POST_GATE fusion no longer applies (ggml-org/llama.cpp#33711, #33710);
+   sparse attention not used for prompt batches on Vulkan, so prefill slows
+   steeply with depth (#33836, an Radeon 890M report: 3.5 s of flash attention
+   per 2048-token batch at 64k vs 64 ms at depth 0; the +27-56% patch is
+   unmerged); LIGHTNING_INDEXER needs fp16 (#33937); MTP aborts on server start
+   (#30860, #30696). The incumbents have 10 full-attention layers and do not
+   pay the depth cost.
+4. **No quality evidence yet**, so nothing to justify a bake-off.
+
+## If revisited
+
+UD-Q6_K shard 1 (27.17 GiB trunk, in-file MTP head) is the like-for-like tier
+against `balanced`. The shard 2 table adds resident memory: measure footprint
+after a request, not at load. The official DFlash2 drafter is unmerged
+(#33695). Retargeting the Q8_0 non-expert tensors is the bytes lever, but see
+"Requantizing Ornith" for how IQ4_XS behaved on GDN projections.
+
+Revisit when the fork carries `qwen4exp` with the Vulkan fusion and
+sparse-prefill fixes (or someone reports 780M/890M decode and prefill numbers)
+and first-party benchmarks exist. Cheapest next step then: fetch UD-Q6_K shard 1
+plus `MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf` and measure on a rebased spare-port build.
+
+## Re-vet 2026-12-21 - verdict unchanged, one blocker mostly closed
+
+HF repo last modified 2026-12-09; UD-Q6_K header re-read, `bytes-per-token.py`
+gives the same 3.437 GB/token and 15.0-18.5 t/s unspeculated, 27.17 GiB trunk.
+Fork still has no `qwen4exp` (upstream master 6a72ead81 does).
+
+Blocker 3 (Vulkan) moved: the HC_POST fusion is back (ggml-org/llama.cpp#33710
+merged), LIGHTNING_INDEXER without fp16 merged (#33937), and the sparse-prefill
+request #33836 closed as completed on 2026-12-17, so the depth-scaling prefill
+penalty is likely gone upstream (not measured on a 780M). The Dflash2 fix (#33695)
+merged; a Dflash drafter now exists in `MTP/` (Q4_K_M 0.22 GiB), but DFlash on
+256-expert MoE verify rounds has never paid here (see Laguna).
+
+Still open: draft-mtp on qwen4exp aborts at server start on master
+(#30860, reproduced 2026-12-04, fix PR #30592 is a stale draft), and #30696.
+So the speculation path that gives the incumbents ~+30% is not usable upstream
+either. Blockers 1, 2 and 4 are unchanged: no arch in the fork, ~15-18.5 t/s
+unspeculated vs `balanced` ~33 with MTP, no first-party benchmarks seen.
+Still do not download. Cheapest next step if the user wants it: rebase the
+fork onto upstream, build on the spare port, and run UD-Q6_K shard 1 unspeculated.
+
+## Re-vet 2026-12-24 - per-quant bytes/token, and the Dec 7 MTP update
+
+HF repo unchanged since 2026-12-09 (DFlash2 drafters). The Dec 7 "Official Qwen4
+MTP update" re-grafted the in-file MTP layer in every quant (files fetched
+before that need `MTP/graft_mtp.py`). Vendor figure, one B200, UD-Q4_K_XL, 3 drafts:
+acceptance 0.85/0.68/0.54 (was 0.87/0.49/0.16), 1.51x built-in. Vendor numbers
+do not transfer to this box (three vendors, three wrong configs); re-sweep.
+
+`bytes-per-token.py` on shard-1 headers, 60.5 GB/s, unspeculated (GB/token,
+realised t/s, total size incl. 10.7-20.3 GiB n-gram shard 2):
+
+| tier | GB/token | t/s | total GiB |
+|---|---|---|---|
+| UD-IQ4_XS | 2.716 | 18.9-23.4 (less the IQ discount on 0.56 GB of experts) | 29.84 |
+| UD-Q4_K_M | 3.248 | 15.8-19.6 | 32.77 |
+| UD-Q4_K_XL | 3.163 | 16.3-20.1 | 33.75 |
+| UD-Q5_K_M | 3.182 | 16.2-20.0 | 39.47 |
+| UD-Q6_K | 3.437 | 15.0-18.5 | 47.45 |
+
+Non-expert traffic is a floor: NORMS/MISC (hc tensors, F32 gates, ssm) is
+0.68 GB at every tier and attention is 0.77 GB even at IQ4_XS, so a custom
+requant cannot go much below ~2.5 GB/token (~24 t/s ceiling). UD-IQ4_XS is the
+only tier near the incumbents, and only with working MTP: at the vendor's
+acceptance it needs ~1.4-1.6x to reach `balanced`'s ~33. Blockers unchanged:
+no `qwen4exp` in the fork; upstream draft-mtp start-up abort (#30860, still
+open 2026-12-22; fix #30592 still a stale draft). Quality of IQ4_XS vs the
+incumbents' Q5/Q6 is unmeasured.
+
+## Measured 2026-12-27 - UD-IQ4_XS is competitive with `balanced`; supersedes "do not download"
+
+Upstream master (cloned 2026-12-26) plus the 4-line k-pool patch from
+ggml-org/llama.cpp#30860, built in `/root/q4-test` on the LXC. Weights (SHA256
+ok) in `/root/models/q4-test`. `balanced` ran in the same session on the
+fork's `build-vk2`, same flags, no mmproj. Only CT 250 running, llama-server
+stopped. MTP loads and runs with the patch; no assert or DeviceLost.
+
+`spec-sweep.sh` (patched copy: upstream logs "listening on"), ctx 32768,
+`src/llama-context.cpp` prompts, p_min 0:
+
+| n_max | qwen4 tg 1 stream | qwen4 aggregate 2 | balanced tg 1 | balanced aggregate 2 | qwen4 acceptance |
+|---|---|---|---|---|---|
+| 0 | 22.52 | 19.48 | 24.27 | 17.07 | - |
+| 1 | 29.34 | 21.13 | - | - | 0.852 |
+| 2 | 32.76 | 20.39 | 33.04 | 18.90 | 0.771 |
+| 3 | 32.01 | 20.18 | - | - | 0.708 |
+
+Depth (ctx 131072, n_max 2, single shot, 200 tokens), pp / tg:
+
+| prompt tokens | qwen4 | balanced |
+|---|---|---|
+| 8782 | 373 / 29.6 | 320 / 29.9 |
+| 35663 | 350 / 34.0 | 228 / 27.4 |
+| 71912 | 333 / 31.6 | 163 / 20.8 |
+
+GTT+VRAM after those requests: qwen4 22.9 GiB, balanced 28.4 GiB (the qwen4
+n-gram table appears to sit in page cache, not the pool).
+
+Quality, qwen4 / balanced:
+- reason-eval-hard, default effort: graded 7/10, 82 s, 5.1k think chars /
+  10/10, 202 s, 20k. **All three qwen4 FAILs were correct answers** (full text
+  read back): the grader reads only the last 400 chars and qwen4 answers
+  first. By hand 10/10. At xhigh: graded 8/10, 162 s. Fix the grader before
+  using it on qwen4.
+- code-eval: 4/4, 47 s, 17 turns / 4/4, 78 s, 19 turns.
+- code-eval-hard: 6/6, 83 s, 26 turns / 6/6, 178 s, 29 turns.
+- code-eval-claude: 6/6, 89 s, 46 turns / 6/6, 106 s, 33 turns.
+
+Not done: vision (mmproj not fetched), soak under real clients, two-stream at
+depth, perplexity (different tokenizer). Serving it needs `qwen4exp` in the
+fork (rebase or port) plus the k-pool patch. Not promoted; router unchanged.
