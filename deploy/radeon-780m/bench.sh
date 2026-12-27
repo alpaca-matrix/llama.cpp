@@ -8,7 +8,7 @@
 #     of a corrupted model. Run check-output first.
 set -euo pipefail
 
-BIN="${BIN:-/root/llama.cpp/build-vk2/bin}"
+BIN="${BIN:-/root/llama.cpp/build-vk3/bin}"
 MODEL="${1:?path to gguf}"
 UB="${UB:-2048}"
 KV="${KV:-q8_0}"

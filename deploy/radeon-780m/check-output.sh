@@ -5,7 +5,7 @@
 # full speed while emitting gibberish. Run this on every new model.
 set -euo pipefail
 
-BIN="${BIN:-/root/llama.cpp/build-vk2/bin}"
+BIN="${BIN:-/root/llama.cpp/build-vk3/bin}"
 MODEL="${1:?path to gguf}"
 PORT="${PORT:-8099}"
 

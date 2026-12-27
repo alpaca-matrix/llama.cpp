@@ -494,7 +494,7 @@ $buildCommit = if ($L['build'] -match '-(\w+)$') { $Matches[1] } else { '' }
 $localHead = ''
 try { $localHead = (git -C $RepoDir rev-parse --short=7 HEAD) } catch { }
 
-$buildBits = @("build-vk2 @ $buildCommit  |  checkout @ $boxHead  |  Mesa $($L['mesa'])")
+$buildBits = @("build-vk3 @ $buildCommit  |  checkout @ $boxHead  |  Mesa $($L['mesa'])")
 $buildState = 'OK'
 if ($buildCommit -and $boxHead -and -not $boxHead.StartsWith($buildCommit) -and -not $buildCommit.StartsWith($boxHead)) {
     $buildState = 'WARN'

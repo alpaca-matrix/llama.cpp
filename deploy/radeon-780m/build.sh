@@ -7,7 +7,7 @@
 set -euo pipefail
 
 REPO_DIR="${REPO_DIR:-/root/llama.cpp}"
-BUILD_DIR="${BUILD_DIR:-$REPO_DIR/build-vk2}"
+BUILD_DIR="${BUILD_DIR:-$REPO_DIR/build-vk3}"
 SDK_DIR="${SDK_DIR:-/root/vksdk}"
 JOBS="${JOBS:-$(nproc)}"
 

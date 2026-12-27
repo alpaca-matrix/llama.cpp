@@ -46,7 +46,7 @@
 # timeout below is the backstop; if a sweep hangs, that is the suspect.
 set -euo pipefail
 
-BIN="${BIN:-/root/llama.cpp/build-vk2/bin}"
+BIN="${BIN:-/root/llama.cpp/build-vk3/bin}"
 MODEL="${1:?path to target gguf}"
 NMAX="${2:?draft length, 0 for no speculation}"
 DRAFTER="${3:-}"
@@ -105,7 +105,7 @@ trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || 
 # mid-GPU-allocation, and the teardown deadlocked in uninterruptible D state.
 echo -n "   loading"
 for _ in $(seq 1 240); do
-  if grep -q 'llama_server: listening' "$LOG" 2>/dev/null; then break; fi
+  if grep -q 'listening on' "$LOG" 2>/dev/null; then break; fi
   if ! kill -0 "$SERVER_PID" 2>/dev/null; then
     echo; echo "ERROR: server died during load, tail of $LOG:" >&2
     tail -20 "$LOG" >&2
@@ -114,7 +114,7 @@ for _ in $(seq 1 240); do
   echo -n "."
   sleep 2
 done
-if ! grep -q 'llama_server: listening' "$LOG"; then
+if ! grep -q 'listening on' "$LOG"; then
   echo; echo "ERROR: server did not come up within 480s" >&2
   exit 1
 fi
