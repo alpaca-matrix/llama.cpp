@@ -1156,7 +1156,7 @@ the new range.
 
 | Slot | Model | Why |
 |---|---|---|
-| **`balanced`** | q38d (empero-ai Qwen3.8-35B-A3B-Distill) Q5_K gate/up requant + `EVAL-q38d-mmproj-F16.gguf`, MTP draft at n-max 2, q8_0 draft KV | **THE DEFAULT**, the only load-on-startup alias, and the only one with vision. Swapped in 2026-11-08 by a router-level A/B against the Ornith 1.5 Q5_K gate/up requant: `reason-eval-hard` 10/10 x4 with zero truncations (Ornith 6-7/10), `code-eval-claude` 35 turns against 64, vision 4/4, MTP acceptance 0.871 / 0.822 against 0.843 / 0.810, tg +2%. The Ornith requant stays on disk as rollback. No soak under real agentic traffic yet |
+| **`balanced`** | Qwen4-35B-A3B UD-IQ4_XS (two shards) + `Qwen4-35B-A3B-mmproj-F16.gguf`, MTP draft at n-max 2, q8_0 draft KV, served by `build-vk3` | **THE DEFAULT**, the only load-on-startup alias, and the only one with vision. Swapped in 2026-12-27 (numbers in candidates.md "Measured 2026-12-27"). The q38d requant stays on disk as rollback; rolling back also means `master`'s unit file and `router.ini`. No soak under real agentic traffic yet |
 | `fast` | Flint APEX Mini+ (`EVAL-flint-APEX-MiniPlus.gguf`), no mmproj, no speculation | raw speed, **text-only**. Flint ships no MTP head and this fork has no DFlash2 port for its drafter, so it runs unspeculated. Still generates faster than the MTP-speculated `balanced`. Replaced Ornith 1.0 APEX on 2026-11-06 |
 
 `deep`, `coder`, `assist`, and every eval slot are no longer in the router.

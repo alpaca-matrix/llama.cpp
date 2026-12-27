@@ -5477,3 +5477,18 @@ Quality, qwen4 / balanced:
 Not done: vision (mmproj not fetched), soak under real clients, two-stream at
 depth, perplexity (different tokenizer). Serving it needs `qwen4exp` in the
 fork (rebase or port) plus the k-pool patch. Not promoted; router unchanged.
+
+## Deployed 2026-12-27 - Qwen4 UD-IQ4_XS is `balanced`
+
+Branch `qwen4` (fork rebased onto upstream master), served from `build-vk3`.
+Rebase dropped the fork copies of what upstream now has (Flint, tiled-transpose
+concat, gated DFlash, device-loss handling) and the sampler-clone skip and
+`GGML_VK_MUL_MAT_VEC_ID_MAX_COLS` override; added the k-pool patch (#30860) and
+a `reasoning_effort` fallback (medium->high, max->xhigh, minimal->low), without
+which this template returned HTTP 400 for medium and max.
+On the deployed config: tool calling and vision PASS, check-vision-agentic 4/4,
+code-eval-claude 6/6. `fast` on the new binary: reason-eval-hard 10/10,
+code-eval-claude 6/6, code-eval-hard 5/6 (parse-range, was 6/6 - one run).
+Backups on the box: `/etc/llama/router.ini.pre-qwen4`,
+`/root/q4-test/llama-server.service.pre-qwen4`, `build-vk2` untouched.
+Still open: soak under real clients, the perplexity of this tier.
