@@ -1710,6 +1710,16 @@ json oaicompat_chat_params_parse(
     if (body.contains("reasoning_effort")) {
         auto reasoning_effort = json_value(body, "reasoning_effort", std::string(""));
         const auto levels = caps.at("reasoning_effort_levels").get<std::vector<std::string>>();
+        // agent clients send levels a template may not list, use the neighbouring level instead of failing the request
+        {
+            const auto unsupported = caps.at("reasoning_effort_rejected").get<std::vector<std::string>>();
+            if (std::find(unsupported.begin(), unsupported.end(), reasoning_effort) != unsupported.end()) {
+                const std::string fallback = reasoning_effort == "medium" ? "high" : reasoning_effort == "max" ? "xhigh" : reasoning_effort == "minimal" ? "low" : "";
+                if (std::find(levels.begin(), levels.end(), fallback) != levels.end()) {
+                    reasoning_effort = fallback;
+                }
+            }
+        }
         if (reasoning_effort == "none" || reasoning_effort == "off") {
             inputs.enable_thinking = false;
             // Some models use reasoning_effort = none and some throw an exception, so check the model's list of effort levels first
