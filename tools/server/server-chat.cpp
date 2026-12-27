@@ -620,10 +620,13 @@ json server_chat_convert_anthropic_to_oai(const json & body) {
     }
 
     if (has_system) {
-        oai_messages.insert(oai_messages.begin(), json {
+        json with_system = json::array();
+        with_system.push_back({
             {"role", "system"},
             {"content", system_content}
         });
+        with_system.insert(oai_messages);
+        oai_messages = with_system;
     }
 
     oai_body["messages"] = oai_messages;
