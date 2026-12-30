@@ -1156,7 +1156,7 @@ the new range.
 
 | Slot | Model | Why |
 |---|---|---|
-| **`balanced`** | Qwen4-35B-A3B UD-IQ4_XS (two shards) + `Qwen4-35B-A3B-mmproj-F16.gguf`, MTP draft at n-max 2, q8_0 draft KV, served by `build-vk3` | **THE DEFAULT**, the only load-on-startup alias, and the only one with vision. Swapped in 2026-12-27 (numbers in candidates.md "Measured 2026-12-27"). The q38d requant stays on disk as rollback; rolling back also means `master`'s unit file and `router.ini`. No soak under real agentic traffic yet |
+| **`balanced`** | Qwen4-35B-A3B UD-IQ4_XS (two shards) + `Qwen4-35B-A3B-mmproj-F16.gguf`, MTP draft at n-max 2, q8_0 draft KV, served by `build-vk3` | **THE DEFAULT**, the only load-on-startup alias, and the only one with vision. Swapped in 2026-12-27 (numbers in candidates.md "Measured 2026-12-27"). The q38d requant stays on disk as rollback; rolling back also means the unit file and `router.ini` from the tag `pre-qwen4-master` (`git fetch origin tag pre-qwen4-master` first). No soak under real agentic traffic yet |
 | `fast` | Flint APEX Mini+ (`EVAL-flint-APEX-MiniPlus.gguf`), no mmproj, no speculation | raw speed, **text-only**. Flint ships no MTP head and this fork has no DFlash2 port for its drafter, so it runs unspeculated. Still generates faster than the MTP-speculated `balanced`. Replaced Ornith 1.0 APEX on 2026-11-06 |
 
 `deep`, `coder`, `assist`, and every eval slot are no longer in the router.
