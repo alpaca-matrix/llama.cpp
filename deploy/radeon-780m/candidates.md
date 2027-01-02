@@ -5494,3 +5494,10 @@ code-eval-claude 6/6, code-eval-hard 5/6 (parse-range, was 6/6 - one run).
 Backups on the box: `/etc/llama/router.ini.pre-qwen4`,
 `/root/q4-test/llama-server.service.pre-qwen4`, `build-vk2` untouched.
 Still open: soak under real clients, the perplexity of this tier.
+
+## 2027-01-02 - `fast` retired, `balanced` renamed to `qwen4`
+
+User decision. The router now exposes only `qwen4` (Qwen4 UD-IQ4_XS, unchanged
+weights and settings). `fast` had not been loaded since 2026-11-07 according to
+the server journal. `EVAL-flint-APEX-MiniPlus.gguf` stays on disk; the `[fast]`
+stanza is in git history. Older entries use the alias names of their time.

@@ -1152,16 +1152,17 @@ been exercised past 131072 in the eval scripts yet - depth-sensitive settings
 revisiting if this box starts serving conversations that actually reach into
 the new range.
 
-**Current lineup (2026-11-25, from `deploy/radeon-780m/router.ini`): two aliases.**
+**Current lineup (2027-01-02, from `deploy/radeon-780m/router.ini`): one alias.**
 
-| Slot | Model | Why |
+| Alias | Model | Notes |
 |---|---|---|
-| **`balanced`** | Qwen4-35B-A3B UD-IQ4_XS (two shards) + `Qwen4-35B-A3B-mmproj-F16.gguf`, MTP draft at n-max 2, q8_0 draft KV, served by `build-vk3` | **THE DEFAULT**, the only load-on-startup alias, and the only one with vision. Swapped in 2026-12-27 (numbers in candidates.md "Measured 2026-12-27"). The q38d requant stays on disk as rollback; rolling back also means the unit file and `router.ini` from the tag `pre-qwen4-master` (`git fetch origin tag pre-qwen4-master` first). No soak under real agentic traffic yet |
-| `fast` | Flint APEX Mini+ (`EVAL-flint-APEX-MiniPlus.gguf`), no mmproj, no speculation | raw speed, **text-only**. Flint ships no MTP head and this fork has no DFlash2 port for its drafter, so it runs unspeculated. Still generates faster than the MTP-speculated `balanced`. Replaced Ornith 1.0 APEX on 2026-11-06 |
+| **`qwen4`** | Qwen4-35B-A3B UD-IQ4_XS (two shards) + `Qwen4-35B-A3B-mmproj-F16.gguf`, MTP draft at n-max 2, q8_0 draft KV, served by `build-vk3` | load-on-startup, vision and tools. Swapped in 2026-12-27 (numbers in candidates.md "Measured 2026-12-27"). The q38d requant stays on disk as rollback; rolling back also means the unit file and `router.ini` from the tag `pre-qwen4-master` (`git fetch origin tag pre-qwen4-master` first), which restores the old alias names. No soak under real agentic traffic yet |
 
-`deep`, `coder`, `assist`, and every eval slot are no longer in the router.
-Their stanzas are in git history. Earlier `fast` and `balanced` text in this
-file describes Ornith 1.0 and Thinking-Distill, not the aliases above.
+`qwen4` was named `balanced` until 2027-01-02. `fast` (Flint APEX Mini+) was
+retired the same day; `EVAL-flint-APEX-MiniPlus.gguf` stays on disk and its
+stanza is in git history. `deep`, `coder`, `assist`, and every eval slot left the
+router earlier. `fast` and `balanced` elsewhere in this file refer to the models
+that held those names at the time.
 
 **History: lineup cut to three on 2026-08-14 (superseded 2026-11-06).**
 `coder` and `assist` were removed and their weights deleted, gpt-oss-120b lost
@@ -1235,14 +1236,14 @@ not count against the container cgroup. Both current aliases carry `cache-ram`
 12288 (since 450bd6190, down from 24576, which was sized for the 59 GiB `deep`
 GTT that no longer exists).
 
-`balanced` exposes a thinking toggle, so one endpoint covers quick edits and
-deep analysis (the same toggle on `fast` is unverified against Flint's template):
+`qwen4` exposes a thinking toggle, so one endpoint covers quick edits and
+deep analysis:
 
 ```jsonc
-// balanced, no thinking
-{"model": "balanced", "chat_template_kwargs": {"enable_thinking": false}}
-// balanced, full reasoning
-{"model": "balanced", "chat_template_kwargs": {"reasoning_effort": "high"}}
+// no thinking
+{"model": "qwen4", "chat_template_kwargs": {"enable_thinking": false}}
+// full reasoning
+{"model": "qwen4", "chat_template_kwargs": {"reasoning_effort": "high"}}
 ```
 
 Give thinking requests a generous `max_tokens`. Reasoning is emitted before the
@@ -1251,17 +1252,14 @@ This also makes a working model look broken: at `max_tokens = 200`, `fast` spent
 159 tokens reasoning and returned no tool call at all, which reads exactly like
 missing tool support. `check-vision-tools.sh` budgets 1200 for that reason.
 
-### Picking a slot
+### Which alias to use
 
-Point Hermes Agent at `balanced`: it takes images, which Hermes needs for its
-screenshot tooling, and it reasons and calls tools in the same model. `fast`
-has no mmproj as of 2026-11-06, so it cannot see screenshots; use it only for
-text-only work where raw speed matters. (The old advice to pick `fast` for
-vision, and `assist` for prefill, predates the current lineup.) Verify any
+There is one: `qwen4`. It takes images, which Hermes Agent needs for its
+screenshot tooling, and it reasons and calls tools in the same model. Verify any
 model with:
 
 ```sh
-./check-vision-tools.sh balanced    # tool calling + image input, smoke test
+./check-vision-tools.sh qwen4       # tool calling + image input, smoke test
 ./check-vision-agentic.sh balanced  # vision at agent depth - read/locate/compare/act
 ./probe-server.sh balanced 6        # real serving throughput
 ```
@@ -1527,7 +1525,7 @@ Claude Code setup (PowerShell; bash equivalent with `export`):
 
 ```powershell
 $env:ANTHROPIC_BASE_URL       = "http://192.168.254.250:8080"
-$env:ANTHROPIC_AUTH_TOKEN     = "local"
+$env:ANTHROPIC_AUTH_TOKEN     = "qwen4"
 $env:ANTHROPIC_MODEL          = "coder"
 $env:ANTHROPIC_SMALL_FAST_MODEL = "coder"
 claude
